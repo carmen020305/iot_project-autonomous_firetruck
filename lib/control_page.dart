@@ -181,14 +181,10 @@ class ControlPage extends StatelessWidget {
                           final Map<String, dynamic>? statusData =
                               statusSnapshot.data?.data()
                                   as Map<String, dynamic>?;
-                          final String message =
-                              statusData?['message']?.toString() ??
-                                  'No message yet';
+                          final String message = statusData?['message']?.toString() ?? 'No message yet';
                           final bool flame = statusData?['flame'] == true;
-                          final String smoke =
-                              statusData?['smoke']?.toString() ?? '-';
-                          final String distance =
-                              statusData?['distance']?.toString() ?? '-';
+                          final bool smoke = statusData?['smoke'] == true;
+                          final String distance = statusData?['distance']?.toString() ?? '-';
 
                           return Column(
                             children: [
@@ -217,17 +213,9 @@ class ControlPage extends StatelessWidget {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  sensorCard(
-                                    'Flame',
-                                    flame ? 'Detected' : 'None',
-                                    flame,
-                                  ),
-                                  sensorCard('Smoke', smoke, false),
-                                  sensorCard(
-                                    'Distance',
-                                    distance == '-' ? '-' : '$distance cm',
-                                    false,
-                                  ),
+                                  sensorCard('Flame', flame ? 'Detected' : 'None', flame,),
+                                  sensorCard('Smoke', smoke ? 'Detected' : 'None', smoke),
+                                  sensorCard('Distance', distance == '-' ? '-' : '$distance cm', false,),
                                 ],
                               ),
                               const SizedBox(height: 24),
