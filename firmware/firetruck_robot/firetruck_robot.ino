@@ -4,65 +4,96 @@
 #include "secrets.h"
 
 String idToken = "";
+String lastSummary = "";
+int lastCode = 0;
+unsigned long lastSignIn = 0;
+unsigned long lastRead = 0;
 
-String readJsonValue(String text, String key) {
-  String marker = "\"" + key + "\": \"";
-  int start = text.indexOf(marker);
+String docUrl = "https://firestore.googleapis.com/v1/projects/carmen-6a07c/databases/(default)/documents/";
+
+String request(String method, String url, String body) {
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.begin(client, url);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Referer", "https://carmen-6a07c.web.app/");
+  if (idToken.length() > 0) {
+    http.addHeader("Authorization", "Bearer " + idToken);
+  }
+  lastCode = http.sendRequest(method.c_str(), body);
+  String response = http.getString();
+  http.end();
+  return response;
+}
+
+String getValue(String text, String key) {
+  int start = text.indexOf("\"" + key + "\"");
   if (start < 0) {
     return "";
   }
-  start += marker.length();
-  int end = text.indexOf("\"", start);
-  return text.substring(start, end);
+  start = text.indexOf(": ", start) + 2;
+  if (text.charAt(start) == '{') {
+    start = text.indexOf(": ", start) + 2;
+  }
+  String result = "";
+  if (text.charAt(start) == '"') {
+    int end = text.indexOf("\"", start + 1);
+    result = text.substring(start + 1, end);
+  } else {
+    int end = text.indexOf("\n", start);
+    result = text.substring(start, end);
+    result.trim();
+  }
+  return result;
 }
 
 bool signIn() {
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  String url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=";
-  url += FIREBASE_API_KEY;
-  http.begin(client, url);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("Referer", "https://carmen-6a07c.web.app/");
-  String body = "{\"email\":\"";
-  body += ROBOT_EMAIL;
-  body += "\",\"password\":\"";
-  body += ROBOT_PASSWORD;
-  body += "\",\"returnSecureToken\":true}";
-  int code = http.POST(body);
-  String response = http.getString();
-  http.end();
+  idToken = "";
+  String url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" FIREBASE_API_KEY;
+  String body = "{\"email\":\"" ROBOT_EMAIL "\",\"password\":\"" ROBOT_PASSWORD "\",\"returnSecureToken\":true}";
+  String response = request("POST", url, body);
   Serial.print("Sign in code: ");
-  Serial.println(code);
-  if (code != 200) {
+  Serial.println(lastCode);
+  if (lastCode != 200) {
     Serial.println(response);
     return false;
   }
-  idToken = readJsonValue(response, "idToken");
+  idToken = getValue(response, "idToken");
+  lastSignIn = millis();
   return idToken.length() > 0;
 }
 
-bool writeMessage(String message) {
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  String url = "https://firestore.googleapis.com/v1/projects/carmen-6a07c/databases/(default)/documents/status/robot?updateMask.fieldPaths=message";
-  http.begin(client, url);
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", "Bearer " + idToken);
-  http.addHeader("Referer", "https://carmen-6a07c.web.app/");
+void writeMessage(String message) {
   String body = "{\"fields\":{\"message\":{\"stringValue\":\"" + message + "\"}}}";
-  int code = http.sendRequest("PATCH", body);
-  String response = http.getString();
-  http.end();
+  String response = request("PATCH", docUrl + "status/robot?updateMask.fieldPaths=message", body);
   Serial.print("Write code: ");
-  Serial.println(code);
-  if (code != 200) {
+  Serial.println(lastCode);
+  if (lastCode != 200) {
     Serial.println(response);
-    return false;
   }
-  return true;
+}
+
+void readCommands() {
+  String response = request("GET", docUrl + "commands/robot", "");
+  if (lastCode == 401) {
+    signIn();
+    return;
+  }
+  if (lastCode != 200) {
+    Serial.print("Read code: ");
+    Serial.println(lastCode);
+    Serial.println(response);
+    return;
+  }
+  String direction = getValue(response, "direction");
+  String mode = getValue(response, "mode");
+  String pump = getValue(response, "pump");
+  String summary = "Direction: " + direction + ", mode: " + mode + ", pump: " + pump;
+  if (summary != lastSummary) {
+    lastSummary = summary;
+    Serial.println(summary);
+  }
 }
 
 void setup() {
@@ -81,9 +112,23 @@ void setup() {
 
   if (signIn()) {
     Serial.println("Signed in");
-    writeMessage("Hello from Pico");
+    writeMessage("Robot online");
   }
 }
 
 void loop() {
+  if (WiFi.status() != WL_CONNECTED) {
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    delay(2000);
+    return;
+  }
+  if (millis() - lastSignIn > 3000000UL) {
+    signIn();
+  }
+  if (millis() - lastRead > 1500) {
+    lastRead = millis();
+    if (idToken.length() > 0) {
+      readCommands();
+    }
+  }
 }
