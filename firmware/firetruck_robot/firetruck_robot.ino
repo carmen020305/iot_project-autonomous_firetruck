@@ -8,6 +8,7 @@ String lastSummary = "";
 int lastCode = 0;
 unsigned long lastSignIn = 0;
 unsigned long lastRead = 0;
+unsigned long lastSensors = 0;
 
 String docUrl = "https://firestore.googleapis.com/v1/projects/carmen-6a07c/databases/(default)/documents/";
 
@@ -74,6 +75,21 @@ void writeMessage(String message) {
   }
 }
 
+void writeSensors(bool flame, bool smoke, int distance) {
+  String url = docUrl + "status/robot?updateMask.fieldPaths=flame&updateMask.fieldPaths=smoke&updateMask.fieldPaths=distance";
+  String body = "{\"fields\":{";
+  body += "\"flame\":{\"booleanValue\":" + String(flame ? "true" : "false") + "},";
+  body += "\"smoke\":{\"booleanValue\":" + String(smoke ? "true" : "false") + "},";
+  body += "\"distance\":{\"integerValue\":\"" + String(distance) + "\"}";
+  body += "}}";
+  String response = request("PATCH", url, body);
+  Serial.print("Sensors code: ");
+  Serial.println(lastCode);
+  if (lastCode != 200) {
+    Serial.println(response);
+  }
+}
+
 void readCommands() {
   String response = request("GET", docUrl + "commands/robot", "");
   if (lastCode == 401) {
@@ -129,6 +145,15 @@ void loop() {
     lastRead = millis();
     if (idToken.length() > 0) {
       readCommands();
+    }
+  }
+    if (millis() - lastSensors > 10000) {
+    lastSensors = millis();
+    if (idToken.length() > 0) {
+      bool flame = random(0, 4) == 0;
+      bool smoke = random(0, 3) == 0;
+      int distance = random(10, 100);
+      writeSensors(flame, smoke, distance);
     }
   }
 }

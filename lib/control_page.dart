@@ -185,6 +185,19 @@ class ControlPage extends StatelessWidget {
                           final bool flame = statusData?['flame'] == true;
                           final bool smoke = statusData?['smoke'] == true;
                           final String distance = statusData?['distance']?.toString() ?? '-';
+                          final int? distanceValue = int.tryParse(distance);
+                          final bool tooClose = distanceValue != null && distanceValue < 20;
+                          final bool alert = flame || smoke || tooClose;
+                          String displayMessage = message;
+                          if (flame && smoke) {
+                            displayMessage = 'Fire and smoke detected';
+                          } else if (flame) {
+                            displayMessage = 'Fire detected';
+                          } else if (smoke) {
+                            displayMessage = 'Smoke detected';
+                          } else if (tooClose) {
+                            displayMessage = 'Obstacle too close';
+                          }
 
                           return Column(
                             children: [
@@ -196,15 +209,15 @@ class ControlPage extends StatelessWidget {
                                   color: Colors.black,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: flame ? Colors.red : Colors.grey,
+                                    color: alert ? Colors.red : Colors.grey,
                                     width: 2,
                                   ),
                                 ),
                                 child: Text(
-                                  message,
+                                  displayMessage,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.greenAccent,
+                                  style: TextStyle(
+                                    color: alert ? Colors.redAccent : Colors.greenAccent,
                                     fontSize: 22,
                                     fontFamily: 'monospace',
                                   ),
@@ -215,7 +228,7 @@ class ControlPage extends StatelessWidget {
                                 children: [
                                   sensorCard('Flame', flame ? 'Detected' : 'None', flame,),
                                   sensorCard('Smoke', smoke ? 'Detected' : 'None', smoke),
-                                  sensorCard('Distance', distance == '-' ? '-' : '$distance cm', false,),
+                                  sensorCard('Distance', distance == '-' ? '-' : '$distance cm', tooClose,),
                                 ],
                               ),
                               const SizedBox(height: 24),
